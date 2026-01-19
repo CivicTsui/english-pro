@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员后台 - EnglishPro</title>
+    <!-- 引用重命名后的 SDK -->
+    <script src="supabase-sdk.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f3f4f6; padding: 20px; color: #1f2937; }
+        .container { max-width: 1000px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); min-height: 80vh; }
+        .hidden { display: none !important; }
+        
+        /* 头部样式 */
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #e5e7eb; padding-bottom: 15px; margin-bottom: 20px; }
+        h2 { margin: 0; color: #4f46e5; }
+        .back-link { font-size: 14px; color: #666; text-decoration: none; padding: 5px 10px; border: 1px solid #ddd; border-radius: 6px; }
+
+        /* 选项卡导航 */
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 20px; background: #f9fafb; padding: 5px; border-radius: 8px; }
+        .nav-btn { flex: 1; padding: 10px; border: none; background: transparent; cursor: pointer; border-radius: 6px; font-weight: bold; color: #6b7280; transition: 0.2s; }
+        .nav-btn.active { background: white; color: #4f46e5; shadow: 0 1px 3px rgba(0,0,0,0.1); box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+
+        /* 通用表单元素 */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        select, input[type="text"], input[type="file"] { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 6px; outline: none; }
+        .btn { width: 100%; padding: 10px; background: #4f46e5; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; }
+        .btn:hover { background: #4338ca; }
+        .btn:disabled { background: #9ca3af; cursor: not-allowed; }
+
+        /* 数据表格样式 */
+        .data-table-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #e5e7eb; }
+        th { background: #f9fafb; color: #4b5563; font-weight: 600; white-space: nowrap; }
+        tr:hover { background: #f8fafc; }
+        
+        .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; font-weight: bold; }
+        .badge-gray { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
+        .badge-gold { background: #fef3c7; color: #d97706; border: 1px solid #fcd34d; }
+        .badge-blue { background: #e0e7ff; color: #4338ca; border: 1px solid #a5b4fc; }
+        .badge-green { background: #d1fae5; color: #059669; border: 1px solid #6ee7b7; }
+        .badge-red { background: #fee2e2; color: #b91c1c; }
+
+        .toolbar { display: flex; gap: 10px; margin-bottom: 15px; }
+        .search-box { flex: 1; }
+        #preview { margin-top: 15px; background: #1f2937; color: #10b981; padding: 15px; border-radius: 6px; font-family: monospace; display: none; max-height: 200px; overflow-y: auto; font-size: 12px; }
+    </style>
+</head>
+<body>
+
+<!-- 加载遮罩 -->
+<div id="loading" style="text-align:center; padding-top: 100px;">
+    <h3>🔒 正在验证权限...</h3>
+</div>
+
+<div id="admin-panel" class="container hidden">
+    <header>
+        <h2>⚙️ EnglishPro 管理后台</h2>
+        <a href="index.html" class="back-link">退出后台</a>
+    </header>
+
+    <!-- 导航栏 -->
+    <div class="nav-tabs">
+        <button class="nav-btn active" onclick="switchTab('upload')">📂 题库上传</button>
+        <button class="nav-btn" onclick="switchTab('users')">👥 用户管理</button>
+        <button class="nav-btn" onclick="switchTab('stats')">📊 数据统计</button>
+        <button class="nav-btn" onclick="switchTab('corpus')">📚 句子库管理</button>
+    </div>
+
+    <!-- 1. 题库上传模块 -->
+    <div id="section-upload" class="tab-section">
+        <div style="background:#fffbeb; padding:10px; border-radius:6px; margin-bottom:15px; color:#92400e; font-size:13px;">
+            <strong>TXT 格式要求 (用竖线分隔)：</strong>编号 | 英文原文 | 中文翻译 | 关键词 (可选)<br>
+            <span style="color:#666; font-size:12px;">示例：001 | Hello world | 你好世界 | 问候</span>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="form-group">
+                <label>分类</label>
+                <select id="category">
+                    <option value="dictation">👂 听写</option>
+                    <option value="translation">🇨🇳 翻译</option>
+                    <option value="qa">💬 口语</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>等级</label>
+                <select id="level">
+                    <option value="1">Lv1 小学</option>
+                    <option value="2">Lv2 中考</option>
+                    <option value="3">Lv3 高考</option>
+                    <option value="4">Lv4 四级</option>
+                    <option value="5">Lv5 雅思</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <input type="file" id="fileInput" accept=".txt">
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn" id="uploadBtn" onclick="processUpload()">🚀 解析并上传文本</button>
+            <button class="btn" style="background:#10b981;" onclick="triggerBatchAudioUpload()">🎵 批量上传音频 (匹配编号)</button>
+        </div>
+        <div id="preview"></div>
+        <div id="batch-upload-log-2" style="background:#1f2937; color:#10b981; padding:10px; margin-top:10px; border-radius:6px; font-family:monospace; font-size:12px; max-height:150px; overflow-y:auto; display:none;"></div>
+    </div>
+
+    <!-- 2. 用户管理模块 -->
+    <div id="section-users" class="tab-section hidden">
+        <div class="toolbar">
+            <input type="text" id="user-search" class="search-box" placeholder="🔍 搜索用户名/邮箱..." onkeyup="filterUsers()">
+            <button class="btn" style="width:auto;" onclick="loadUsers()">刷新</button>
+        </div>
+        <div class="data-table-wrapper">
+            <table id="users-table">
+                <thead>
+                    <tr>
+                        <th>用户 (Email)</th>
+                        <th>当前等级</th>
+                        <th>身份</th>
+                        <th style="text-align:right">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="users-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 3. 数据统计模块 -->
+    <div id="section-stats" class="tab-section hidden">
+        <div class="toolbar">
+            <select id="time-range" style="width:150px;" onchange="loadStats()">
+                <option value="today">📅 今日</option>
+                <option value="week">📅 本周</option>
+                <option value="month">📅 本月</option>
+            </select>
+            <div style="flex:1; text-align:right; font-size:13px; color:#666; padding-top:10px;">
+                达标标准：练习 ≥ 20题
+            </div>
+        </div>
+        <div class="data-table-wrapper">
+            <table id="stats-table">
+                <thead>
+                    <tr>
+                        <th>用户</th>
+                        <th>练习总数</th>
+                        <th>平均分</th>
+                        <th>打卡状态</th>
+                    </tr>
+                </thead>
+                <tbody id="stats-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 4. 句子库管理模块 -->
+    <div id="section-corpus" class="tab-section hidden">
+        <div class="toolbar">
+            <select id="filter-category" style="width:120px;" onchange="loadCorpus(true)">
+                <option value="">全部类型</option>
+                <option value="dictation">👂 听写</option>
+                <option value="translation">🇨🇳 翻译</option>
+                <option value="qa">💬 口语</option>
+            </select>
+            <select id="filter-level" style="width:120px;" onchange="loadCorpus(true)">
+                <option value="">全部等级</option>
+                <option value="1">Lv1 小学</option>
+                <option value="2">Lv2 中考</option>
+                <option value="3">Lv3 高考</option>
+                <option value="4">Lv4 四级</option>
+                <option value="5">Lv5 雅思</option>
+            </select>
+            <button class="btn" style="width:auto; background:#dc2626;" id="btn-batch-delete" onclick="deleteSelected()" disabled>🗑️ 批量删除</button>
+            <button class="btn" style="width:auto; background:#3b82f6;" onclick="downloadCorpus()">⬇️ 批量下载</button>
+            <button class="btn" style="width:auto; background:#10b981;" onclick="triggerBatchAudioUpload()">🎵 批量上传音频</button>
+            <div style="flex:1; text-align:right;">
+                <button class="btn" style="width:auto;" onclick="loadCorpus(true)">🔄 刷新</button>
+            </div>
+        </div>
+    <!-- 批量上传日志区域 -->
+    <div id="batch-upload-log" style="background:#1f2937; color:#10b981; padding:10px; margin-bottom:10px; border-radius:6px; font-family:monospace; font-size:12px; max-height:150px; overflow-y:auto; display:none;"></div>
+    <div class="data-table-wrapper">
+        <table id="corpus-table">
+                <thead>
+                    <tr>
+                        <th style="width: 40px;"><input type="checkbox" id="select-all" onclick="toggleSelectAll()"></th>
+                        <th style="width: 80px;">类型/等级</th>
+                        <th>内容 (英文 / 中文)</th>
+                        <th style="width: 80px;">音频</th>
+                        <th style="width: 150px;">入库时间</th>
+                    </tr>
+                </thead>
+                <tbody id="corpus-tbody"></tbody>
+            </table>
+        </div>
+        <!-- 隐藏的文件输入框，用于上传音频 -->
+        <input type="file" id="audio-upload-input" accept="audio/*" style="display:none;" onchange="handleAudioFileSelect()" multiple>
+        
+        <div style="text-align:center; margin-top:20px;">
+            <button id="btn-load-more" class="btn" style="width:200px; display:none;" onclick="loadMoreCorpus()">加载更多...</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    const SUPABASE_URL = 'https://ayvtfqaalkhsdacuzneb.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_xRKBjMShEhlNEz83BRj8Rg_gKmZolrl';
+    
+    let supabaseClient;
+    try { 
+        if(window.supabase) supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY); 
+    } catch(e) { console.error(e); }
+
+    let allUsers = []; 
+
+    async function checkAdmin() {
+        if (!supabaseClient) return alert("SDK加载失败");
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (!session) return window.location.href = "index.html";
+
+        const { data: profile } = await supabaseClient
+            .from('profiles')
+            .select('is_admin')
+            .eq('id', session.user.id)
+            .single();
+
+        if (!profile || !profile.is_admin) {
+            alert("⛔ 无权访问");
+            window.location.href = "index.html";
+        } else {
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('admin-panel').classList.remove('hidden');
+        }
+    }
+    checkAdmin();
+
+    function switchTab(tab) {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll(`.nav-btn[onclick="switchTab('${tab}')"]`)[0].classList.add('active');
+        document.querySelectorAll('.tab-section').forEach(d => d.classList.add('hidden'));
+        document.getElementById(`section-${tab}`).classList.remove('hidden');
+        if (tab === 'users') loadUsers();
+        if (tab === 'stats') loadStats();
+        if (tab === 'corpus') loadCorpus(true);
+    }
+
+    async function processUpload() {
+        const file = document.getElementById('fileInput').files[0];
+        const preview = document.getElementById('preview');
+        const btn = document.getElementById('uploadBtn');
+        if (!file) return alert("请选择文件");
+
+        preview.style.display = 'block'; preview.innerText = "读取中..."; btn.disabled = true;
+
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const lines = e.target.result.split('\n').filter(l => l.trim() !== '');
+            const category = document.getElementById('category').value;
+            const level = parseInt(document.getElementById('level').value);
+            
+            let payload = [];
+            lines.forEach(line => {
+                const parts = line.split('|');
+                // 支持格式：编号 | 英文 | 中文 | 关键词(可选)
+                if (parts.length >= 3) {
+                    const idCode = parts[0].trim();
+                    const en = parts[1].trim();
+                    const cn = parts[2].trim();
+                    const extraKeywords = parts[3] ? parts[3].trim().split(/[,，]/) : [];
+                    
+                    // 将编号作为特殊关键词存储，格式 ID:xxx
+                    const keywords = [`ID:${idCode}`, ...extraKeywords];
+
+                    payload.push({
+                        category, level, 
+                        is_trial: false, 
+                        en, cn, keywords
+                    });
+                }
+            });
+
+            if (payload.length === 0) {  
+                preview.innerText = "❌ 数据解析失败，请检查格式"; btn.disabled = false; return; 
+            }
+            
+            preview.innerText += `\n正在上传 ${payload.length} 条数据...`;
+            const { error } = await supabaseClient.from('question_bank').insert(payload);
+            
+            if (error) preview.innerText += `\n❌ 上传失败: ${error.message}`;
+            else {
+                preview.innerText += `\n✅ 成功入库！`;
+                document.getElementById('fileInput').value = '';
+            }
+            btn.disabled = false;
+        };
+        reader.readAsText(file);
+    }
+
+    async function loadUsers() {
+        const tbody = document.getElementById('users-tbody');
+        tbody.innerHTML = '<tr><td colspan="4">加载中...</td></tr>';
+        const { data, error } = await supabaseClient.from('profiles').select('*').order('created_at', { ascending: false });
+        if (error) { tbody.innerHTML = '<tr><td colspan="4" style="color:red">加载失败</td></tr>'; return; }
+        allUsers = data; 
+        renderUsers(data);
+    }
+
+    function renderUsers(users) {
+        const tbody = document.getElementById('users-tbody');
+        if (!users || users.length === 0) { tbody.innerHTML = '<tr><td colspan="4">暂无用户</td></tr>'; return; }
+        tbody.innerHTML = users.map(user => {
+            const cleanEmail = user.email ? user.email.replace('@imcivic.cn', '') : 'Unknown';
+            let roleBadge = '<span class="badge badge-gray">普通用户</span>';
+            if (user.is_admin) roleBadge = '<span class="badge badge-blue">管理员</span>';
+            else if (user.is_vip) roleBadge = '<span class="badge badge-gold">VIP会员</span>';
+            return `
+                <tr>
+                    <td><div style="font-weight:bold">${cleanEmail}</div><div style="font-size:12px; color:#999">ID: ${user.id.substr(0,8)}...</div></td>
+                    <td>Lv.${user.level || 1}</td>
+                    <td>${roleBadge}</td>
+                    <td style="text-align:right">
+                        <select onchange="changeRole('${user.id}', this.value)" style="width:auto; padding:5px; font-size:12px;">
+                            <option value="">-- 修改权限 --</option>
+                            <option value="normal">设为普通</option>
+                            <option value="vip">设为 VIP</option>
+                            <option value="admin">设为 管理员</option>
+                        </select>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function filterUsers() {
+        const term = document.getElementById('user-search').value.toLowerCase();
+        const filtered = allUsers.filter(u => (u.email && u.email.toLowerCase().includes(term)) || (u.id && u.id.includes(term)));
+        renderUsers(filtered);
+    }
+
+    async function changeRole(userId, type) {
+        if (!type) return;
+        if (!confirm(`确定要更改该用户的权限为 ${type} 吗？`)) return;
+        let updates = {};
+        if (type === 'normal') updates = { is_vip: false, is_admin: false };
+        if (type === 'vip') updates = { is_vip: true, is_admin: false };
+        if (type === 'admin') updates = { is_vip: true, is_admin: true };
+        const { error } = await supabaseClient.from('profiles').update(updates).eq('id', userId);
+        if (error) alert("修改失败：" + error.message);
+        else { alert("修改成功！"); loadUsers(); }
+    }
+
+    async function loadStats() {
+        const tbody = document.getElementById('stats-tbody');
+        const range = document.getElementById('time-range').value;
+        tbody.innerHTML = '<tr><td colspan="4">正在计算数据...</td></tr>';
+
+        const now = new Date();
+        let startTime = new Date();
+        if (range === 'today') startTime.setHours(0,0,0,0);
+        else if (range === 'week') {
+            const day = startTime.getDay() || 7; 
+            if(day !== 1) startTime.setHours(-24 * (day - 1)); 
+            startTime.setHours(0,0,0,0);
+        }
+        else if (range === 'month') startTime.setDate(1);
+
+        const { data: logs, error } = await supabaseClient.from('practice_logs').select('score, user_id, created_at').gte('created_at', startTime.toISOString());
+        if (error) { tbody.innerHTML = '<tr><td colspan="4">获取数据失败</td></tr>'; return; }
+
+        const stats = {};
+        logs.forEach(log => {
+            if (!stats[log.user_id]) stats[log.user_id] = { count: 0, totalScore: 0 };
+            stats[log.user_id].count++;
+            stats[log.user_id].totalScore += (log.score || 0);
+        });
+
+        if (allUsers.length === 0) { const { data: users } = await supabaseClient.from('profiles').select('id, email'); allUsers = users || []; }
+
+        const rows = Object.keys(stats).map(uid => {
+            const user = allUsers.find(u => u.id === uid);
+            const email = user ? user.email.replace('@imcivic.cn', '') : '未知用户';
+            const count = stats[uid].count;
+            const avg = (stats[uid].totalScore / count).toFixed(1);
+            const isFinished = count >= 20;
+            const statusHtml = isFinished ? '<span class="badge badge-green">✅ 已达标</span>' : `<span class="badge badge-red">❌ 未完成 (${count}/20)</span>`;
+            return `<tr><td>${email}</td><td><strong>${count}</strong> 题</td><td>${avg} 分</td><td>${statusHtml}</td></tr>`;
+        });
+
+        if (rows.length === 0) tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px;">📅 该时段暂无练习数据</td></tr>';
+        else tbody.innerHTML = rows.join('');
+    }
+
+    // --- 句子库管理逻辑 ---
+    let corpusPage = 0;
+    const PAGE_SIZE = 50;
+    let selectedCorpusIds = new Set();
+    let currentCorpusData = [];
+
+    async function loadCorpus(reset = false) {
+        if (reset) {
+            corpusPage = 0;
+            document.getElementById('corpus-tbody').innerHTML = '';
+            document.getElementById('btn-load-more').style.display = 'none';
+            selectedCorpusIds.clear();
+            updateDeleteBtnState();
+            document.getElementById('select-all').checked = false;
+        }
+
+        const tbody = document.getElementById('corpus-tbody');
+        if (reset) tbody.innerHTML = '<tr><td colspan="4">加载中...</td></tr>';
+
+        const category = document.getElementById('filter-category').value;
+        const level = document.getElementById('filter-level').value;
+
+        let query = supabaseClient
+            .from('question_bank')
+            .select('id, category, level, en, cn, created_at, audio_url')
+            .order('created_at', { ascending: false })
+            .range(corpusPage * PAGE_SIZE, (corpusPage + 1) * PAGE_SIZE - 1);
+
+        if (category) query = query.eq('category', category);
+        if (level) query = query.eq('level', level);
+
+        const { data, error } = await query;
+        
+        if (reset) tbody.innerHTML = '';
+        if (error) {
+            if(reset) tbody.innerHTML = '<tr><td colspan="4" style="color:red">加载失败: ' + error.message + '</td></tr>';
+            return;
+        }
+
+        if (data.length === 0 && reset) {
+            tbody.innerHTML = '<tr><td colspan="4">暂无数据</td></tr>';
+            return;
+        }
+
+        currentCorpusData = reset ? data : [...currentCorpusData, ...data];
+        renderCorpus(data);
+
+        if (data.length === PAGE_SIZE) {
+            document.getElementById('btn-load-more').style.display = 'inline-block';
+        } else {
+            document.getElementById('btn-load-more').style.display = 'none';
+        }
+    }
+
+    function loadMoreCorpus() {
+        corpusPage++;
+        loadCorpus(false);
+    }
+
+    function renderCorpus(list) {
+        const tbody = document.getElementById('corpus-tbody');
+        const html = list.map(item => {
+            const date = new Date(item.created_at).toLocaleDateString();
+            const checked = selectedCorpusIds.has(item.id) ? 'checked' : '';
+            
+            let audioBtn = `<button class="btn" style="padding:2px 8px; font-size:12px; background:#e5e7eb; color:#374151;" onclick="triggerUploadAudio('${item.id}')">➕ 上传</button>`;
+            if (item.audio_url) {
+                audioBtn = `
+                    <div style="display:flex; gap:5px;">
+                        <button class="btn" style="padding:2px 5px; font-size:12px; background:#10b981; width:auto;" onclick="playPreview('${item.audio_url}')">▶️</button>
+                        <button class="btn" style="padding:2px 5px; font-size:12px; background:#ef4444; width:auto;" onclick="deleteAudio('${item.id}', '${item.audio_url}')">🗑️</button>
+                    </div>
+                `;
+            }
+
+            return `
+                <tr id="row-${item.id}">
+                    <td><input type="checkbox" class="corpus-checkbox" value="${item.id}" onchange="toggleSelectOne('${item.id}')" ${checked}></td>
+                    <td>
+                        <span class="badge badge-gray">${item.category}</span>
+                        <div style="margin-top:5px; font-size:12px;">Lv.${item.level}</div>
+                    </td>
+                    <td>
+                        <div style="font-weight:bold; color:#111;">${item.en}</div>
+                        <div style="color:#666; margin-top:4px;">${item.cn}</div>
+                    </td>
+                    <td>${audioBtn}</td>
+                    <td style="color:#888; font-size:12px;">${date}</td>
+                </tr>
+            `;
+        }).join('');
+        tbody.insertAdjacentHTML('beforeend', html);
+    }
+
+    // --- 音频上传逻辑 ---
+    let currentUploadId = null;
+
+    function triggerBatchAudioUpload() {
+        const cat = document.getElementById('filter-category').value;
+        const lvl = document.getElementById('filter-level').value;
+        const uploadSection = !document.getElementById('section-upload').classList.contains('hidden');
+        
+        if(!cat && !lvl && !uploadSection) {
+             if(!confirm("您未选择分类或等级，这将尝试在所有题目中匹配编号。\n如果数据量大可能会慢，是否继续？")) return;
+        }
+        document.getElementById('audio-upload-input').click();
+    }
+
+    async function handleAudioFileSelect() {
+        const fileInput = document.getElementById('audio-upload-input');
+        const files = fileInput.files;
+        if (!files || files.length === 0) return;
+
+        // 如果是单文件上传（通过行内按钮触发），走旧逻辑
+        if (currentUploadId) {
+             const file = files[0];
+             await uploadSingleAudio(file, currentUploadId);
+             fileInput.value = '';
+             currentUploadId = null;
+             return;
+        }
+
+        // 批量上传逻辑
+        let logDiv = document.getElementById('batch-upload-log');
+        if (!document.getElementById('section-upload').classList.contains('hidden')) {
+            logDiv = document.getElementById('batch-upload-log-2');
+        }
+        
+        logDiv.style.display = 'block';
+        logDiv.innerHTML = `<div>🚀 开始处理 ${files.length} 个文件...</div>`;
+        logDiv.innerHTML += `<div>🔍 正在获取题目列表以匹配编号...</div>`;
+        
+        // 获取筛选条件
+        let category = document.getElementById('filter-category').value;
+        let level = document.getElementById('filter-level').value;
+        
+        // 如果在上传页，使用上传页的设置作为筛选条件
+        if (!document.getElementById('section-upload').classList.contains('hidden')) {
+            category = document.getElementById('category').value;
+            level = document.getElementById('level').value;
+            logDiv.innerHTML += `<div>ℹ️ 使用当前选择的分类(${category})和等级(${level})进行匹配</div>`;
+        }
+
+        let query = supabaseClient.from('question_bank').select('id, keywords');
+        if (category) query = query.eq('category', category);
+        if (level) query = query.eq('level', level);
+        
+        const { data: allQuestions, error } = await query;
+        
+        if (error) {
+            logDiv.innerHTML += `<div style="color:red">❌ 获取题目列表失败: ${error.message}</div>`;
+            fileInput.value = '';
+            return;
+        }
+
+        // 构建 编号 -> ID 的映射
+        const codeMap = {};
+        allQuestions.forEach(q => {
+            if (q.keywords && Array.isArray(q.keywords)) {
+                const idTag = q.keywords.find(k => k.startsWith('ID:'));
+                if (idTag) {
+                    const code = idTag.split(':')[1].trim();
+                    codeMap[code] = q.id;
+                }
+            }
+        });
+
+        logDiv.innerHTML += `<div>✅ 找到 ${Object.keys(codeMap).length} 个带编号的题目。开始匹配上传...</div>`;
+
+        let successCount = 0;
+        let failCount = 0;
+
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const name = file.name;
+            const ext = name.split('.').pop();
+            const code = name.replace(`.${ext}`, '').trim(); // 假设文件名即编号
+
+            if (codeMap[code]) {
+                const recordId = codeMap[code];
+                logDiv.innerHTML += `<div>📤 [${i+1}/${files.length}] 正在上传 ${name} -> ID:${code}...</div>`;
+                logDiv.scrollTop = logDiv.scrollHeight;
+
+                const fileName = `${recordId}_${Date.now()}.${ext}`;
+                const { error: uploadError } = await supabaseClient.storage.from('question-audio').upload(fileName, file);
+
+                if (uploadError) {
+                     logDiv.innerHTML += `<div style="color:#ef4444">❌ 上传失败 ${name}: ${uploadError.message}</div>`;
+                     failCount++;
+                } else {
+                     const { data: { publicUrl } } = supabaseClient.storage.from('question-audio').getPublicUrl(fileName);
+                     const { error: dbError } = await supabaseClient.from('question_bank').update({ audio_url: publicUrl }).eq('id', recordId);
+                     
+                     if (dbError) {
+                         logDiv.innerHTML += `<div style="color:#ef4444">❌ 关联数据库失败 ${name}: ${dbError.message}</div>`;
+                         failCount++;
+                     } else {
+                         logDiv.innerHTML += `<div style="color:#34d399">✅ 成功 ${name}</div>`;
+                         successCount++;
+                         // 如果在管理页且有这一行，刷新它
+                         const rowAudioCell = document.querySelector(`#row-${recordId} td:nth-child(4)`);
+                         if(rowAudioCell) {
+                             rowAudioCell.innerHTML = `<div style="display:flex; gap:5px;"><button class="btn" style="padding:2px 5px; font-size:12px; background:#10b981; width:auto;" onclick="playPreview('${publicUrl}')">▶️</button><button class="btn" style="padding:2px 5px; font-size:12px; background:#ef4444; width:auto;" onclick="deleteAudio('${recordId}', '${publicUrl}')">🗑️</button></div>`;
+                         }
+                     }
+                }
+            } else {
+                logDiv.innerHTML += `<div style="color:#fbbf24">⚠️ 跳过 ${name}: 未找到编号 ${code} 的题目</div>`;
+                failCount++;
+            }
+        }
+
+        logDiv.innerHTML += `<div style="margin-top:10px; font-weight:bold; border-top:1px solid #4b5563; padding-top:5px;">🏁 完成！成功: ${successCount}, 失败/跳过: ${failCount}</div>`;
+        fileInput.value = '';
+    }
+    
+    // --- 批量下载功能 ---
+    async function downloadCorpus() {
+        const category = document.getElementById('filter-category').value;
+        const level = document.getElementById('filter-level').value;
+        const btn = document.querySelector('button[onclick="downloadCorpus()"]');
+        
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerText = "生成中...";
+
+        let query = supabaseClient
+            .from('question_bank')
+            .select('category, level, en, cn, keywords')
+            .order('level', { ascending: true }); // 默认按等级排，或者按创建时间
+
+        if (category) query = query.eq('category', category);
+        if (level) query = query.eq('level', level);
+
+        const { data, error } = await query;
+        
+        if (error) {
+            alert("下载失败: " + error.message);
+            btn.disabled = false;
+            btn.innerText = originalText;
+            return;
+        }
+
+        if (!data || data.length === 0) {
+            alert("当前筛选条件下没有数据可下载");
+            btn.disabled = false;
+            btn.innerText = originalText;
+            return;
+        }
+
+        // 生成 TXT 内容
+        // 格式：编号 | 英文 | 中文 | 关键词
+        let content = "";
+        data.forEach(item => {
+            let idCode = "";
+            let extraKeywords = [];
+            
+            if (item.keywords && Array.isArray(item.keywords)) {
+                item.keywords.forEach(k => {
+                    if (k.startsWith('ID:')) idCode = k.replace('ID:', '');
+                    else extraKeywords.push(k);
+                });
+            }
+            
+            content += `${idCode} | ${item.en} | ${item.cn} | ${extraKeywords.join(', ')}\n`;
+        });
+
+        // 触发下载
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `question_bank_${category || 'all'}_${level || 'all'}_${Date.now()}.txt`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        btn.disabled = false;
+        btn.innerText = originalText;
+    }
+
+    function triggerUploadAudio(id) {
+        currentUploadId = id;
+        document.getElementById('audio-upload-input').click();
+    }
+    
+    async function uploadSingleAudio(file, id) {
+        // 1. 上传到 Storage
+        const ext = file.name.split('.').pop();
+        const fileName = `${id}_${Date.now()}.${ext}`;
+        const btn = document.querySelector(`#row-${id} td:nth-child(4) button`);
+        if(btn) btn.innerText = "⏳...";
+
+        const { data, error } = await supabaseClient
+            .storage
+            .from('question-audio')
+            .upload(fileName, file);
+
+        if (error) {
+            alert("上传文件失败: " + error.message);
+            if(btn) btn.innerText = "➕ 上传";
+            return;
+        }
+
+        // 2. 获取公开 URL
+        const { data: { publicUrl } } = supabaseClient
+            .storage
+            .from('question-audio')
+            .getPublicUrl(fileName);
+
+        // 3. 更新数据库
+        const { error: dbError } = await supabaseClient
+            .from('question_bank')
+            .update({ audio_url: publicUrl })
+            .eq('id', id);
+
+        if (dbError) {
+            alert("更新数据库失败: " + dbError.message);
+        } else {
+            const cell = document.querySelector(`#row-${id} td:nth-child(4)`);
+            if (cell) {
+                cell.innerHTML = `
+                    <div style="display:flex; gap:5px;">
+                        <button class="btn" style="padding:2px 5px; font-size:12px; background:#10b981; width:auto;" onclick="playPreview('${publicUrl}')">▶️</button>
+                        <button class="btn" style="padding:2px 5px; font-size:12px; background:#ef4444; width:auto;" onclick="deleteAudio('${id}', '${publicUrl}')">🗑️</button>
+                    </div>
+                `;
+            }
+        }
+    }
+
+    function playPreview(url) {
+        new Audio(url).play().catch(e => alert("播放失败: " + e.message));
+    }
+
+    async function deleteAudio(id, url) {
+        if (!confirm("确定要删除该音频吗？")) return;
+        
+        // 1. 从数据库清除
+        const { error } = await supabaseClient
+            .from('question_bank')
+            .update({ audio_url: null })
+            .eq('id', id);
+
+        if (error) return alert("删除失败: " + error.message);
+
+        // 2. 尝试从 Storage 删除 (可选，不删也不影响业务，但为了清洁最好删)
+        // 提取文件名
+        try {
+            const fileName = url.split('/').pop();
+            await supabaseClient.storage.from('question-audio').remove([fileName]);
+        } catch(e) { console.log("Storage delete skipped"); }
+
+        // 3. 更新 UI
+        const cell = document.querySelector(`#row-${id} td:nth-child(4)`);
+        if (cell) {
+            cell.innerHTML = `<button class="btn" style="padding:2px 8px; font-size:12px; background:#e5e7eb; color:#374151;" onclick="triggerUploadAudio('${id}')">➕ 上传</button>`;
+        }
+    }
+
+    function toggleSelectAll() {
+        const checked = document.getElementById('select-all').checked;
+        const boxes = document.querySelectorAll('.corpus-checkbox');
+        boxes.forEach(box => {
+            box.checked = checked;
+            if (checked) selectedCorpusIds.add(box.value);
+            else selectedCorpusIds.delete(box.value);
+        });
+        updateDeleteBtnState();
+    }
+
+    function toggleSelectOne(id) {
+        if (selectedCorpusIds.has(id)) selectedCorpusIds.delete(id);
+        else selectedCorpusIds.add(id);
+        updateDeleteBtnState();
+    }
+
+    function updateDeleteBtnState() {
+        const btn = document.getElementById('btn-batch-delete');
+        btn.disabled = selectedCorpusIds.size === 0;
+        btn.innerHTML = `🗑️ 批量删除 (${selectedCorpusIds.size})`;
+    }
+
+    async function deleteSelected() {
+        if (selectedCorpusIds.size === 0) return;
+        if (!confirm(`确定要删除选中的 ${selectedCorpusIds.size} 条记录吗？此操作不可恢复。`)) return;
+
+        const ids = Array.from(selectedCorpusIds);
+        const btn = document.getElementById('btn-batch-delete');
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerText = "删除中...";
+
+        const { error } = await supabaseClient
+            .from('question_bank')
+            .delete()
+            .in('id', ids);
+
+        if (error) {
+            alert("删除失败: " + error.message);
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        } else {
+            alert("删除成功");
+            // 移除已删除的行
+            ids.forEach(id => {
+                const row = document.getElementById(`row-${id}`);
+                if (row) row.remove();
+                selectedCorpusIds.delete(id);
+            });
+            updateDeleteBtnState();
+            // 如果删空了，刷新一下
+            if (document.querySelectorAll('.corpus-checkbox').length === 0) {
+                loadCorpus(true);
+            }
+        }
+    }
+</script>
+</body>
+</html>

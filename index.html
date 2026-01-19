@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>EnglishPro 全能英语教练</title>
+    <!-- 引用本地 Supabase SDK -->
+    <script src="supabase-sdk.js"></script>
+    <style>
+        :root { --primary: #4f46e5; --bg: #f3f4f6; --text: #1f2937; --success: #10b981; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        
+        .container { background: white; width: 90%; max-width: 500px; padding: 2rem; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.05); transition: all 0.3s; position: relative; }
+        .hidden { display: none !important; }
+        .error-msg { color: #ef4444; font-size: 13px; margin-top: 5px; text-align: center; }
+
+        /* 首页样式 */
+        .hero-title { font-size: 28px; font-weight: 800; text-align: center; color: var(--primary); margin-bottom: 5px; }
+        .hero-subtitle { text-align: center; color: #6b7280; font-size: 14px; margin-bottom: 25px; }
+        .feature-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 30px; }
+        .feature-item { background: #f9fafb; padding: 15px 5px; border-radius: 12px; text-align: center; border: 1px solid #e5e7eb; }
+        .feature-icon { font-size: 24px; margin-bottom: 5px; display: block; }
+        .feature-label { font-size: 12px; font-weight: bold; color: #4b5563; }
+
+        /* 表单与按钮 */
+        .form-group { margin-bottom: 15px; }
+        input[type="text"], input[type="password"] { width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 10px; font-size: 16px; outline: none; transition: 0.2s; }
+        input:focus { border-color: var(--primary); }
+        .checkbox-group { display: flex; align-items: center; font-size: 14px; color: #666; margin-bottom: 20px; }
+        .checkbox-group input { margin-right: 8px; width: 18px; height: 18px; }
+        
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 12px; font-weight: bold; font-size: 16px; cursor: pointer; margin-bottom: 12px; transition: all 0.2s ease; }
+        .btn-primary { background: var(--primary); color: white; box-shadow: 0 4px 10px rgba(79, 70, 229, 0.3); }
+        .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 6px 15px rgba(79, 70, 229, 0.4); }
+        .btn-outline { background: white; border: 2px solid #e5e7eb; color: #374151; }
+        .btn-outline:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 2px 8px rgba(79, 70, 229, 0.2); }
+        .btn-text { background: none; color: #6b7280; font-size: 14px; margin-top: 5px; text-decoration: underline; }
+        .btn-text:hover { color: var(--primary); }
+
+        /* App 界面 */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #f3f4f6; padding-bottom: 15px; }
+        .badge { background: #e0e7ff; color: var(--primary); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: bold; }
+        
+        .mode-tabs { display: flex; background: #f3f4f6; padding: 4px; border-radius: 10px; margin-bottom: 20px; overflow-x: auto; }
+        .tab { flex: 1; border: none; background: transparent; padding: 10px 5px; font-size: 13px; border-radius: 8px; cursor: pointer; color: #666; white-space: nowrap; transition: all 0.2s ease; }
+        .tab:not(.active):hover { background: rgba(255, 255, 255, 0.7); color: var(--primary); }        
+        .tab.active { background: white; color: var(--primary); font-weight: bold; box-shadow: 0 2px 5px rgba(0,0,0,0.05); }
+
+        .question-box { background: #f8fafc; padding: 35px 20px 20px 20px; border-radius: 15px; text-align: center; font-size: 18px; font-weight: 500; margin-bottom: 20px; min-height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; border: 1px solid #e2e8f0; }
+        
+        /* 难度标签样式 */
+        .level-tag { position: absolute; top: 10px; right: 10px; font-size: 11px; padding: 3px 8px; border-radius: 6px; color: white; font-weight: bold; background: #9ca3af; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+
+        .input-wrapper { position: relative; margin-bottom: 15px; }
+        textarea { width: 100%; height: 100px; padding: 15px; border: 2px solid #e5e7eb; border-radius: 12px; font-size: 16px; resize: none; font-family: inherit; }
+        textarea:focus { border-color: var(--primary); outline: none; }
+        
+        /* 麦克风样式 */
+        .mic-wrapper { text-align: center; padding: 20px 0; }
+        .mic-btn { width: 60px; height: 60px; border-radius: 50%; background: #f1f5f9; border: 1px solid #cbd5e1; font-size: 28px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; }
+        .mic-active { background: #fee2e2; border-color: #ef4444; color: #ef4444; transform: scale(1.1); box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); animation: pulse 1.5s infinite; }
+        
+        @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); } 70% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); } 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); } }
+
+        /* 评分维度样式 */
+        .score-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; text-align: left; font-size: 13px; }
+        .score-item { background: white; padding: 6px 10px; border-radius: 6px; border: 1px solid #d1fae5; display: flex; justify-content: space-between; }
+    </style>
+</head>
+<body>
+
+<!-- 1. 首页 -->
+<div id="home-view" class="container">
+    <div class="hero-title">EnglishPro</div>
+    <div class="hero-subtitle">全能英语教练 · 5级自适应</div>
+
+    <div class="feature-grid">
+        <div class="feature-item"><span class="feature-icon">👂</span><span class="feature-label">听力训练</span></div>
+        <div class="feature-item"><span class="feature-icon">🇨🇳</span><span class="feature-label">双语互译</span></div>
+        <div class="feature-item"><span class="feature-icon">🎤</span><span class="feature-label">AI 口语</span></div>
+    </div>
+
+    <button class="btn btn-outline" onclick="startGuestMode()">🚀 游客体验 </button>
+    
+    <div style="display: flex; align-items: center; margin: 20px 0;">
+        <div style="flex:1; height:1px; background:#e5e7eb;"></div>
+        <span style="padding: 0 10px; color:#9ca3af; font-size:12px;">或者</span>
+        <div style="flex:1; height:1px; background:#e5e7eb;"></div>
+    </div>
+    <button class="btn btn-primary" onclick="showAuth('login')">登录账号</button>
+    <button class="btn btn-text" onclick="showAuth('register')">注册新用户</button>
+</div>
+
+<!-- 2. 认证页 -->
+<div id="auth-view" class="container hidden">
+    <h2 id="auth-title" style="text-align:center; margin-bottom:20px;">登录</h2>
+    <div class="form-group"><input type="text" id="username" placeholder="请输入用户名 (无需邮箱)"></div>
+    <div class="form-group"><input type="password" id="password" placeholder="请输入密码"></div>
+    <div id="confirm-pwd-group" class="form-group hidden"><input type="password" id="confirm-password" placeholder="确认密码"></div>
+    <div id="remember-group" class="checkbox-group hidden"><input type="checkbox" id="remember-me" checked> <label for="remember-me">自动登录 (下次免输入)</label></div>
+    <div id="auth-error" class="error-msg"></div>
+    <button id="auth-action-btn" class="btn btn-primary" onclick="handleAuth()">登录</button>
+    <button class="btn btn-text" onclick="showHome()">返回首页</button>
+</div>
+
+<!-- 3. App 主界面 -->
+<div id="app-view" class="container hidden">
+   <div class="header">
+        <div>
+            <span id="user-display" style="font-weight:bold; margin-right:5px;">Guest</span> 
+            <span id="level-badge" class="badge">Lv.1</span>
+        </div>
+        <div>
+            <button id="admin-link-btn" onclick="location.href='admin.html'" style="border:none; background:none; color:#4f46e5; font-weight:bold; cursor:pointer; margin-right:10px;" class="hidden">⚙️ 管理后台</button>
+            <button onclick="logout()" style="border:none; background:none; color:#9ca3af; cursor:pointer;">退出</button>
+        </div>
+    </div>
+
+    <div class="mode-tabs">
+        <button class="tab active" onclick="switchMode('dictation')" id="tab-dictation">👂 听写</button>
+        <button class="tab" onclick="switchMode('e2c')" id="tab-e2c">🇨🇳 英译中</button>
+        <button class="tab" onclick="switchMode('c2e')" id="tab-c2e">🔤 中译英</button>
+        <button class="tab" onclick="switchMode('qa')" id="tab-qa">💬 口语</button>
+    </div>
+
+    <div class="question-box">
+        <!-- 难度标签 -->
+        <span id="q-level-tag" class="level-tag">Lv.1 小学</span>
+        <div id="question-text">加载中...</div>
+    </div>
+    
+    <!-- 音频控制区 -->
+    <div id="audio-btn-area" style="text-align:center; margin-bottom:15px;">
+        <button class="btn btn-outline" style="width:auto; padding:8px 20px;" onclick="playAudio()">🔊 播放问题</button>
+        <div style="font-size:11px; color:#999; margin-top:5px;" id="speed-hint"></div>
+    </div>
+
+    <!-- 普通输入区 (听写、翻译) -->
+    <div id="text-input-area" class="input-wrapper">
+        <textarea id="user-input" placeholder="在此输入..."></textarea>
+    </div>
+
+    <!-- 口语专属输入区 (仅口语模式显示) -->
+    <div id="mic-input-area" class="mic-wrapper hidden">
+        <div style="font-size:14px; color:#666; margin-bottom:10px;">请点击话筒开始回答</div>
+        <div id="micBtnBig" class="mic-btn" onclick="toggleMic()">🎤</div>
+        <div id="mic-status-text" style="font-size:12px; color:#ef4444; margin-top:10px; height:20px;"></div>
+    </div>
+
+    <div id="action-group" style="display: flex; gap: 10px;">
+        <button id="skip-btn" class="btn btn-outline" style="flex: 1;" onclick="skipQuestionAction()">跳过</button>
+        <button id="submit-btn" class="btn btn-primary" style="flex: 2;" onclick="submitAnswer()">提交答案</button>
+    </div>
+    <button id="next-btn" class="btn btn-outline hidden" onclick="nextQuestionAction()">下一题</button>
+
+    <div id="result-area" class="hidden" style="margin-top:15px; padding:15px; background:#ecfdf5; border-radius:10px; color:#065f46;">
+        <!-- 结果动态插入 -->
+    </div>
+</div>
+
+<script>
+    // ================= 配置区 =================
+    const SUPABASE_URL = 'https://ayvtfqaalkhsdacuzneb.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_xRKBjMShEhlNEz83BRj8Rg_gKmZolrl';
+    const EMAIL_SUFFIX = "@imcivic.cn";
+    const GUEST_LIMIT = 5;
+
+    // 🔥 游客体验数据 (硬编码) 🔥
+    const TRIAL_DATA = [
+        // 听写
+        { category: 'dictation', level: 1, en: "What time do you usually go to school?", cn: "你通常几点去上学？", keywords: ["time", "usually", "go", "school"] },
+        { category: 'dictation', level: 2, en: "You should finish your homework before you watch TV tonight.", cn: "今晚看电视之前你应该先完成作业。", keywords: ["should", "finish", "homework", "watch"] },
+        { category: 'dictation', level: 3, en: "The professor suggested that we should hand in our assignments by Friday.", cn: "教授建议我们在周五之前上交作业。", keywords: ["professor", "suggested", "hand", "in", "assignments"] },
+        { category: 'dictation', level: 4, en: "The company is looking for candidates who are fluent in English and have good communication skills.", cn: "该公司正在寻找英语流利且具备良好沟通技巧的候选人。", keywords: ["candidates", "fluent", "communication", "skills"] },
+        { category: 'dictation', level: 5, en: "The research focuses on the impact of climate change on coastal erosion patterns in this region.", cn: "这项研究侧重于气候变化对该地区海岸侵蚀模式的影响。", keywords: ["research", "focuses", "impact", "coastal", "erosion", "patterns"] },
+        
+        // 英译中
+        { category: 'translation', level: 1, en: "There is a red apple on the desk.", cn: "书桌上有一个红色的苹果。", keywords: ["书桌", "红色", "苹果"] },
+        { category: 'translation', level: 2, en: "I am looking forward to visiting the science museum next weekend.", cn: "我很期待下周末去参观科学博物馆。", keywords: ["期待", "参观", "科学", "博物馆"] },
+        { category: 'translation', level: 3, en: "Despite the heavy rain, the outdoor music festival was not cancelled.", cn: "尽管雨下得很大，户外音乐节并没有取消。", keywords: ["尽管", "雨", "音乐节", "取消"] },
+        { category: 'translation', level: 4, en: "Due to the unexpected power cut, the chemistry lecture has been rescheduled to next Monday morning.", cn: "由于意外停电，化学讲座已重新安排在下周一上午。", keywords: ["停电", "化学", "讲座", "重新安排"] },
+        { category: 'translation', level: 5, en: "We decided to alter the methodology because the initial results from the survey were quite inconsistent.", cn: "我们决定改变方法论，因为调查的初步结果相当不一致。", keywords: ["方法论", "初步", "结果", "不一致"] },
+
+        // 中译英
+        { category: 'translation', level: 1, cn: "那只猫正在大树下睡觉。", en: "The cat is sleeping under the big tree.", keywords: ["cat", "sleeping", "big", "tree"] },
+        { category: 'translation', level: 2, cn: "这周日我们要不要去公园野餐？", en: "Why don't we go to the park for a picnic this Sunday?", keywords: ["park", "picnic", "Sunday"] },
+        { category: 'translation', level: 3, cn: "如果你能帮我解决这个复杂的问题，我将不胜感激。", en: "I would appreciate it if you could help me solve this complex problem.", keywords: ["appreciate", "solve", "complex", "problem"] },
+        { category: 'translation', level: 4, cn: "我发现这部小说很难懂，主要是因为它涉及复杂的历史背景。", en: "I found the novel difficult to understand mainly because of the complex historical background involved.", keywords: ["novel", "mainly", "complex", "historical", "background"] },
+        { category: 'translation', level: 5, cn: "乡村失业问题的主要原因是缺少基础建设和政府资助，这个问题在某种程度能够经过城乡转移解决。", en: "The lack of infrastructure and government funding in rural areas is the main cause of unemployment, which can be addressed partially by the rural-to-urban shift.", keywords: ["infrastructure", "funding", "rural", "unemployment"] },
+
+        // 口语
+        { category: 'qa', level: 1, en: "What's your favorite food?", cn: "你最喜欢的食物是什么？", keywords: [] },
+        { category: 'qa', level: 2, en: "Do you like reading and why?", cn: "你喜欢阅读吗？为什么？", keywords: [] },
+        { category: 'qa', level: 3, en: "Do you prefer to study at home or at school?", cn: "你更喜欢在家里学习还是在学校学习？", keywords: [] },
+        { category: 'qa', level: 4, en: "How do you usually relax after class?", cn: "课后你通常如何放松？", keywords: [] },
+        { category: 'qa', level: 5, en: "What's the most important skill do you think for university students to learn?", cn: "你认为大学生最重要的技能是什么？", keywords: [] }
+    ];
+
+    const LEVEL_CONFIG = {
+        1: { label: "小学", speed: 0.7, color: "#10b981" },
+        2: { label: "中考", speed: 0.8, color: "#0ea5e9" },
+        3: { label: "高考", speed: 0.8, color: "#6366f1" },
+        4: { label: "四级", speed: 0.9, color: "#f59e0b" },
+        5: { label: "雅思", speed: 1.0, color: "#ef4444" }
+    };
+
+    let supabaseClient;
+    try {
+        if (window.supabase) supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    } catch (e) { console.error(e); }
+
+    // ================= 状态管理 =================
+    let state = {
+        user: null, isGuest: false, 
+        guestCount: 0, 
+        trialIndex: 0, 
+        level: 1, mode: 'dictation', task: null, dbCorpus: [],
+        spokenText: "" 
+    };
+    let recognition = window.SpeechRecognition || window.webkitSpeechRecognition ? new window.webkitSpeechRecognition() : null;
+
+    // ================= 1. 初始化 =================
+    async function init() {
+        if (!supabaseClient) return;
+        const auto = localStorage.getItem('auto_login');
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session && auto === 'true') handleLoginSuccess(session.user);
+        else showHome();
+    }
+    init();
+
+    // ================= 2. 界面切换 =================
+    function showHome() { hideAll(); document.getElementById('home-view').classList.remove('hidden'); }
+    function hideAll() { ['home-view','auth-view','app-view'].forEach(id => document.getElementById(id).classList.add('hidden')); }
+    
+    function showAuth(type) {
+        hideAll();
+        document.getElementById('auth-view').classList.remove('hidden');
+        document.getElementById('auth-error').innerText = "";
+        
+        const title = document.getElementById('auth-title');
+        const btn = document.getElementById('auth-action-btn');
+        const confirmDiv = document.getElementById('confirm-pwd-group');
+        const rememberDiv = document.getElementById('remember-group');
+
+        if(type === 'register') {
+            title.innerText = "注册新用户"; btn.innerText = "立即注册"; btn.onclick = handleRegister;
+            confirmDiv.classList.remove('hidden'); rememberDiv.classList.add('hidden');
+        } else {
+            title.innerText = "用户登录"; btn.innerText = "登录"; btn.onclick = handleLogin;
+            confirmDiv.classList.add('hidden'); rememberDiv.classList.remove('hidden');
+        }
+    }
+
+    // ================= 3. 认证逻辑 =================
+    async function handleRegister() {
+        const u = document.getElementById('username').value.trim();
+        const p1 = document.getElementById('password').value;
+        const p2 = document.getElementById('confirm-password').value;
+        const err = document.getElementById('auth-error');
+        if(!u || !p1) return err.innerText = "请填写完整";
+        if(p1 !== p2) return err.innerText = "两次密码不一致";
+        if(p1.length < 6) return err.innerText = "密码需6位以上";
+        
+        err.innerText = "提交中...";
+        const { error } = await supabaseClient.auth.signUp({ email: u + EMAIL_SUFFIX, password: p1 });
+        if(error) err.innerText = "注册失败: " + error.message; 
+        else { alert("注册成功，请登录"); showAuth('login'); }
+    }
+
+    async function handleLogin() {
+        const u = document.getElementById('username').value.trim();
+        const p = document.getElementById('password').value;
+        const remember = document.getElementById('remember-me').checked;
+        const err = document.getElementById('auth-error');
+        if(!u || !p) return err.innerText = "请输入账号密码";
+        err.innerText = "登录中...";
+        
+        const { data, error } = await supabaseClient.auth.signInWithPassword({ email: u + EMAIL_SUFFIX, password: p });
+        if(error) err.innerText = "用户名或密码错误";
+        else {
+            if(remember) localStorage.setItem('auto_login', 'true');
+            else localStorage.removeItem('auto_login');
+            handleLoginSuccess(data.user);
+        }
+    }
+
+    async function handleLoginSuccess(user) {
+        state.user = user;
+        state.isGuest = false;
+        document.getElementById('user-display').innerText = user.email.replace(EMAIL_SUFFIX, '');
+        
+        try {
+            const { data } = await supabaseClient.from('profiles').select('level, is_admin').eq('id', user.id).single();
+            if(data) {
+                state.level = data.level;
+                if(data.is_admin) {
+                    document.getElementById('admin-link-btn').classList.remove('hidden');
+                }
+            }
+        } catch (error) {
+            console.error('获取用户资料失败:', error);
+            // 保持默认等级
+        }
+        
+        document.getElementById('level-badge').innerText = "Lv." + state.level;
+        await fetchQuestions();
+        hideAll();
+        document.getElementById('app-view').classList.remove('hidden');
+    }
+
+    function startGuestMode() {
+        state.isGuest = true; state.guestCount = 0; 
+        state.trialIndex = 0; 
+        state.level = 1; 
+        document.getElementById('user-display').innerText = "体验者";
+        document.getElementById('level-badge').innerText = "Trial";
+        fetchQuestions().then(() => { hideAll(); document.getElementById('app-view').classList.remove('hidden'); });
+    }
+
+    async function logout() {
+        await supabaseClient.auth.signOut();
+        localStorage.removeItem('auto_login');
+        state.user = null;
+        showHome();
+    }
+
+    // ================= 4. 题库与做题 =================
+    async function fetchQuestions() {
+        let targetCategory = 'dictation';
+        if (state.mode === 'e2c' || state.mode === 'c2e') targetCategory = 'translation';
+        if (state.mode === 'qa') targetCategory = 'qa';
+
+        // 游客模式
+        if (state.isGuest) {
+            state.dbCorpus = TRIAL_DATA.filter(q => q.category === targetCategory);
+            if (state.dbCorpus.length === 0) {
+                document.getElementById('question-text').innerText = "暂无体验题目...";
+                state.task = null;
+            } else {
+                newQuestion();
+            }
+            return;
+        }
+
+        // 正式用户
+        if (!supabaseClient) {
+            document.getElementById('question-text').innerText = "网络连接异常，请检查网络设置";
+            return;
+        }
+        
+        try {
+            const { data, error } = await supabaseClient
+                .from('question_bank')
+                .select('*')
+                .eq('category', targetCategory)
+                .eq('level', state.level)
+                .limit(50);
+
+            if (error) {
+                console.error('加载题库失败:', error);
+                document.getElementById('question-text').innerText = "加载失败，请稍后重试";
+                state.dbCorpus = [];
+            } else {
+                state.dbCorpus = data || [];
+                if (state.dbCorpus.length === 0) {
+                    document.getElementById('question-text').innerText = "暂无题目...";
+                    state.task = null;
+                } else {
+                    newQuestion();
+                }
+            }
+        } catch (err) {
+            console.error('网络请求异常:', err);
+            document.getElementById('question-text').innerText = "网络异常，请检查网络连接";
+            state.dbCorpus = [];
+        }
+    }
+
+    function switchMode(m) {
+        if(state.mode === m) return;
+        state.mode = m;
+        if(state.isGuest) state.trialIndex = 0;
+        
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.getElementById('tab-'+m).classList.add('active');
+        document.getElementById('question-text').innerText = "加载中...";
+        fetchQuestions();
+    }
+
+    function newQuestion() {
+        if (!state.dbCorpus || state.dbCorpus.length === 0) return;
+
+        // 取题逻辑
+        if (state.isGuest) {
+            let pool = state.dbCorpus;
+            if (state.isGuest && state.mode === 'translation') { 
+                 // 根据 mode 细分 translation 的硬编码数据
+                 if (state.mode === 'e2c') pool = state.dbCorpus.slice(0, 5);
+                 else pool = state.dbCorpus.slice(5, 10);
+            }
+            state.task = pool[state.trialIndex % 5];
+        } else {
+            state.task = state.dbCorpus[Math.floor(Math.random() * state.dbCorpus.length)];
+        }
+
+        // 难度标签
+        const lvl = state.task.level || 1;
+        const conf = LEVEL_CONFIG[lvl] || LEVEL_CONFIG[1];
+        const tag = document.getElementById('q-level-tag');
+        tag.innerText = `Lv.${lvl} ${conf.label}`;
+        tag.style.background = conf.color;
+
+        // UI重置
+        document.getElementById('user-input').value = "";
+        document.getElementById('result-area').innerText = ""; 
+        document.getElementById('result-area').classList.add('hidden');
+        document.getElementById('submit-btn').classList.remove('hidden');
+        document.getElementById('next-btn').classList.add('hidden');
+        
+        state.spokenText = ""; 
+        document.getElementById('mic-status-text').innerText = "";
+        document.getElementById('micBtnBig').classList.remove('mic-active');
+
+        const textInputArea = document.getElementById('text-input-area');
+        const micInputArea = document.getElementById('mic-input-area');
+        const questionText = document.getElementById('question-text');
+        const audioArea = document.getElementById('audio-btn-area');
+
+        if (state.mode === 'qa') {
+            questionText.innerText = "🔇 (请听题)";
+            questionText.style.color = "#999";
+            textInputArea.classList.add('hidden');
+            micInputArea.classList.remove('hidden');
+            audioArea.classList.remove('hidden');
+        } else {
+            questionText.style.color = "#1f2937";
+            textInputArea.classList.remove('hidden');
+            micInputArea.classList.add('hidden');
+            
+            if (state.mode === 'dictation') {
+                questionText.innerText = "🎧 请听录音写英文"; 
+                audioArea.classList.remove('hidden');
+            } else if (state.mode === 'e2c') {
+                questionText.innerText = state.task.en; 
+                audioArea.classList.add('hidden');
+            } else if (state.mode === 'c2e') {
+                questionText.innerText = state.task.cn; 
+                audioArea.classList.add('hidden');
+            }
+        }
+    }
+
+    function skipQuestionAction() {
+        if (state.isGuest) {
+            state.trialIndex = (state.trialIndex + 1) % 5;
+        }
+        newQuestion();
+    }
+
+    function nextQuestionAction() {
+        if (state.isGuest) {
+            state.trialIndex = (state.trialIndex + 1) % 5;
+        }
+        newQuestion();
+    }
+
+    function playAudio() {
+        if (!state.task) return;
+        const lvl = state.task.level || 1;
+        const conf = LEVEL_CONFIG[lvl] || LEVEL_CONFIG[1];
+        
+        const speedHint = document.getElementById('speed-hint');
+        if(speedHint) speedHint.innerText = `当前语速: ${conf.speed}x (${conf.label})`;
+
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(state.task.en);
+        u.lang = 'en-UK';
+        u.rate = conf.speed;
+
+        // 【如何修改音色？】
+        // 1. 在浏览器控制台运行: window.speechSynthesis.getVoices().filter(v => v.lang.includes('en'))
+        // 2. 找到喜欢的音色名称，比如 "Microsoft Zira Desktop - English (United States)"
+        // 3. 取消下面代码的注释，并替换为你想要的音色名称:
+        /*
+        const voices = window.speechSynthesis.getVoices();
+        const myVoice = voices.find(v => v.name === "Google US English"); // 这里替换音色名称
+        if (myVoice) u.voice = myVoice;
+        */
+
+        window.speechSynthesis.speak(u);
+    }
+
+    function toggleMic() {
+        if(!recognition) return alert("您的浏览器不支持语音识别，请使用 Chrome。");
+        
+        const btn = document.getElementById('micBtnBig');
+        const statusText = document.getElementById('mic-status-text');
+
+        if (btn.classList.contains('mic-active')) {
+            recognition.stop();
+            btn.classList.remove('mic-active'); 
+            statusText.innerText = "✅ 录音完成，请点击提交";
+        } else {
+            recognition.lang = 'en-US'; 
+            recognition.start();
+            btn.classList.add('mic-active'); 
+            statusText.innerText = "🔴 正在听... 请回答";
+            
+            recognition.onresult = (e) => {
+                const transcript = e.results[0][0].transcript;
+                state.spokenText = transcript;
+                recognition.stop(); 
+                btn.classList.remove('mic-active'); 
+                statusText.innerText = "✅ 已采集，请点击提交";
+            };
+            
+            recognition.onerror = (e) => {
+                btn.classList.remove('mic-active');
+                statusText.innerText = "❌ 识别错误，请重试";
+            };
+        }
+    }
+
+    // 🔥 包含所有修复的提交函数 🔥
+    async function submitAnswer() {
+        if (!state.task) return;
+        
+        // 1. 获取输入
+        let val = "";
+        if (state.mode === 'qa') {
+            val = state.spokenText;
+            if (!val) return alert("请先点击话筒录音！");
+        } else {
+            val = document.getElementById('user-input').value.trim();
+            if (!val) return alert("请输入答案！");
+        }
+
+        const resArea = document.getElementById('result-area');
+        resArea.classList.remove('hidden');
+        document.getElementById('action-group').classList.add('hidden');
+
+        let score = 0;
+        let resultHtml = "";
+
+        // 安全分数限制
+        const safeScore = (num) => {
+            let n = parseFloat(num);
+            if (isNaN(n)) return "0.0";
+            if (n > 10) return "10.0";
+            if (n < 0) return "0.0";
+            return n.toFixed(1);
+        };
+
+        // ==========================================
+        // 1. 口语模式 (AI 评分)
+        // ==========================================
+        if (state.mode === 'qa') {
+            resArea.innerHTML = '<div style="text-align:center; padding:20px; color:#666;">🤖 AI 老师正在分析您的回答...<br>这可能需要几秒钟</div>'; // 使用静态字符串，安全
+            try {
+                const { data: aiResult, error } = await supabaseClient.functions.invoke('evaluate-speaking', {
+                    body: { question: state.task.en, answer: val }
+                });
+                if (error) throw error;
+                const scores = aiResult; 
+                
+                const s_pron = safeScore(scores.pronunciation);
+                const s_vocab = safeScore(scores.vocab);
+                const s_gram = safeScore(scores.grammar);
+                const s_fluency = safeScore(scores.fluency);
+                const s_comp = safeScore(scores.completeness);
+
+                score = ((parseFloat(s_pron) + parseFloat(s_vocab) + parseFloat(s_gram) + parseFloat(s_fluency) + parseFloat(s_comp)) / 5).toFixed(1);
+                score = safeScore(score); 
+
+                resultHtml = `
+                    <div style="text-align:center; margin-bottom:10px;">
+                        <div style="font-size:32px; font-weight:bold; color:${score>=8?'#10b981':'#f59e0b'}">${score}</div>
+                        <div style="font-size:12px; color:#666;">AI 综合评分</div>
+                    </div>
+                    <div class="score-grid">
+                        <div class="score-item"><span>发音</span> <span style="font-weight:bold; color:#4f46e5">${s_pron}</span></div>
+                        <div class="score-item"><span>用词</span> <span style="font-weight:bold; color:#4f46e5">${s_vocab}</span></div>
+                        <div class="score-item"><span>语法</span> <span style="font-weight:bold; color:#4f46e5">${s_gram}</span></div>
+                        <div class="score-item"><span>流畅度</span> <span style="font-weight:bold; color:#4f46e5">${s_fluency}</span></div>
+                        <div class="score-item"><span>完整性</span> <span style="font-weight:bold; color:#4f46e5">${s_comp}</span></div>
+                    </div>
+                    <div style="margin-top:15px; padding:10px; background:#fff; border-radius:8px; border:1px solid #e5e7eb; font-size:13px; color:#374151;">
+                        <strong>👩‍🏫 老师点评:</strong><br>${scores.comment}
+                    </div>
+                `;
+            } catch (err) {
+                console.error("AI调用失败", err);
+                resultHtml = `<div style="color:red; text-align:center;">AI 评分服务开小差了，请重试。<br><small>${err.message}</small></div>`;
+                document.getElementById('action-group').classList.remove('hidden');
+                resArea.innerHTML = resultHtml; // 使用安全的AI返回数据，已过滤
+                return; 
+            }
+        } 
+        // ==========================================
+        // 2. 英译中 (E2C) - 优化算法 🔥
+        // ==========================================
+        else if (state.mode === 'e2c') {
+            const correct = state.task.cn;
+            const cleanVal = val.replace(/[.,?!，。？！\s]/g, "");
+            
+            if (state.task.keywords && state.task.keywords.length > 0) {
+                // 过滤掉 ID: 开头的系统编号
+                const validKeywords = state.task.keywords.filter(k => !k.startsWith('ID:'));
+                
+                if (validKeywords.length > 0) {
+                    let hit = 0;
+                    let total = validKeywords.length;
+                    validKeywords.forEach(k => {
+                        const cleanK = k.replace(/[.,?!，。？！\s]/g, "");
+                        if (cleanVal.includes(cleanK)) hit++;
+                    });
+
+                    let ratio = hit / total;
+                    // 🔥 匹配率>=50%，给7分以上
+                    if (ratio >= 0.5) {
+                        score = 7 + (ratio - 0.5) * 6;
+                    } else {
+                        score = ratio * 10;
+                    }
+                    score = score.toFixed(1);
+                } else {
+                    // 如果过滤后没有关键词，回退到全匹配
+                    score = (cleanVal === correct.replace(/[.,?!，。？！\s]/g, "")) ? 10.0 : 7.0;
+                }
+            } else {
+                score = (cleanVal === correct.replace(/[.,?!，。？！\s]/g, "")) ? 10.0 : 7.0;
+            }
+            
+            score = safeScore(score); 
+
+            resultHtml = `
+                <div>得分: <strong style="font-size:20px;">${score}</strong></div>
+                <div style="font-size:13px; margin-top:5px;">参考译文: <span style="font-weight:bold;">${correct}</span></div>
+                <div style="font-size:12px; margin-top:3px; color:#666;">
+                    ${parseFloat(score) >= 7 ? '✅ 意思准确' : '⚠️ 需加强关键词'}
+                </div>
+            `;
+        } 
+        // ==========================================
+        // 3. 听写 & 中译英
+        // ==========================================
+        else {
+            const correct = state.task.en;
+            const tArr = correct.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(/\s+/);
+            const uArr = val.toLowerCase().replace(/[^a-z0-9 ]/g,'').split(/\s+/);
+            let hit = 0; 
+            tArr.forEach((w) => { if(uArr.includes(w)) hit++; });
+            score = (hit / tArr.length * 10).toFixed(1);
+            score = safeScore(score); 
+
+            resultHtml = `
+                <div>得分: <strong style="font-size:20px;">${score}</strong></div>
+                <div style="font-size:13px; margin-top:5px;">正确答案: <span style="font-weight:bold;">${correct}</span></div>
+            `;
+        }
+        
+        resArea.innerHTML = resultHtml;
+
+        // 数据上传
+        if (!state.isGuest && state.user && supabaseClient) {
+            await supabaseClient.from('practice_logs').insert({
+                user_id: state.user.id, mode: state.mode, level: state.task.level,
+                sentence: state.task.en, user_input: val, score: score
+            });
+        }
+
+        // 游客逻辑
+        if (state.isGuest) {
+            state.guestCount++;
+            if (state.guestCount >= GUEST_LIMIT) {
+                setTimeout(() => {
+                    alert(`🔒 游客体验次数已满 ${GUEST_LIMIT} 题！\n请注册账号以保存进度并继续学习。`);
+                    showAuth('register'); 
+                }, 2000); 
+                return;
+            }
+        }
+
+        document.getElementById('next-btn').classList.remove('hidden');
+    }
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+
+# System Files
+.DS_Store
+Thumbs.db
+
+# Supabase
+supabase/.temp/
+.env
+
+# Temporary / Test Files
+temp_*.js
+check_*.js
+*.log
+
+# Editor Config (Optional, keep if you want team settings shared)
+# .vscode/
